@@ -180,6 +180,32 @@ install_or_update() {
 	return 1
 }
 
+# Facepunch ships the native libraries in RustDedicated_Data/Plugins/x86_64/, but
+# steamcmd never deletes files that have left the depot. Unity searches Plugins/
+# before Plugins/x86_64/, so an old copy left in the root silently overrides the
+# current one. (2026-12-18: an old Plugins/libsteam_api.so lacked
+# SteamAPI_SteamGameServerUtils_v011, Steam init failed and the server shut down
+# on every boot.) Move such leftovers aside instead of deleting them.
+quarantine_stale_plugins() {
+	local plugins="$RUST_DIR/RustDedicated_Data/Plugins"
+	local dest="$RUST_DIR/stale_plugins/$(date +%Y%m%d-%H%M%S)"
+	local f name moved=""
+	[ -d "$plugins/x86_64" ] || return 0
+	for f in "$plugins"/*.so "$plugins"/*.so.*; do
+		[ -f "$f" ] || continue
+		name="${f##*/}"
+		[ -f "$plugins/x86_64/$name" ] || continue          # no current copy: leave it
+		cmp -s "$f" "$plugins/x86_64/$name" && continue     # identical: harmless
+		mkdir -p "$dest" && mv -f "$f" "$dest/" || continue
+		updater_log "Moved stale Plugins/$name aside (Plugins/x86_64/$name is the current copy)"
+		moved="$moved $name"
+	done
+	if [ -n "$moved" ]; then
+		send_alert "Moved stale native libraries out of RustDedicated_Data/Plugins:$moved (saved in ${dest#$RUST_DIR/})."
+	fi
+	return 0
+}
+
 # Install the newest Oxide over the game files. steamcmd's validate restores the
 # vanilla game DLLs, so this has to run after every update, not only when Oxide
 # is missing. GitHub releases first, uMod as a fallback; override with RUST_OXIDE_URL.

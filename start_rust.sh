@@ -107,6 +107,9 @@ else
 	fi
 fi
 
+# Old native libraries left in Plugins/ override the current ones in Plugins/x86_64/
+quarantine_stale_plugins
+
 # Check if Oxide is enabled
 if [ "$RUST_OXIDE_ENABLED" = "1" ]; then
 	# Next check if Oxide doesn't' exist, or if we want to always update it.
